@@ -111,7 +111,7 @@ mark_passthrough_path() {
 service_package_dirs() {
     local service="${1}"
 
-    docker run --rm -v "${PROJ_ROOT}:/repo:ro" ghcr.io/twistingmercury/golang-tooling:go1.27.3 \
+    docker run --rm -v "${PROJ_ROOT}:/repo:ro" ghcr.io/twistingmercury/golang-tooling:go1.27.5 \
         go -C /repo/src list -buildvcs=false -deps -f '{{if not .Standard}}{{.Dir}}{{end}}' "./cmd/${service}" \
         | awk 'index($0, "/repo/") == 1 { print substr($0, 7) }'
 }

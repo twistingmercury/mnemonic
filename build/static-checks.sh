@@ -18,7 +18,7 @@ readonly MARKDOWNLINT_IMAGE="ghcr.io/igorshubovych/markdownlint-cli:v0.49.1@sha2
 readonly HELM_IMAGE="alpine/helm:4.3.1@sha256:e3f8d5c462d75470fbb1fce79ad5c20063657096d1f98c0fcea869e2600e2e5e"
 readonly BATS_IMAGE="bats/bats:1.14.0@sha256:5322b877351fda0cc435de8c6116de7d0a2ec79d7c680132a0ef329a633bc66f"
 readonly JQ_IMAGE="ghcr.io/jqlang/jq:1.8.1@sha256:4f34c6d23f4b1372ac789752cc955dc67c2ae177eb1b5860b75cdc5091ce6f91"
-readonly GO_IMAGE="golang:1.27.3-bookworm@sha256:972b4110ba0f47539a975c31e52c64765e1ff19f2d74469ae4a595c6676e80a5"
+readonly GO_IMAGE="golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f"
 
 check_shellcheck() {
     git ls-files -z '*.sh' '*.bash' ':!tests/bats/test_helper/bats-*' \

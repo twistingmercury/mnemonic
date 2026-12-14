@@ -56,7 +56,7 @@ Anti-goals:
 - Local and CI runs behave the same: an ephemeral clean runner, the same scripts, the same pinned images.
 - The `build/<n>/<n>.build.sh` scripts build the image and run the e2e suite, and never push. Pushing is a separate workflow step.
 - Nothing is installed on the runner. Every tool (shellcheck, hadolint, markdownlint, bats, helm, OPA, Envoy) runs from a Docker image pinned to a version tag and digest.
-- Pinned Go toolchain image: `ghcr.io/twistingmercury/golang-tooling:go1.27.3`, changed in one place.
+- Pinned Go toolchain image: `ghcr.io/twistingmercury/golang-tooling:go1.27.5`, changed in one place.
 - No inline suppressions anywhere, workflows included.
 - hadolint runs with `--failure-threshold warning`.
 - Every environment variable the project defines starts with `MNEMONIC_`.
