@@ -243,9 +243,11 @@ func setupRouter(logger zerolog.Logger) *gin.Engine {
 	// /health is polled by probes; keep it out of traces, metrics and logs.
 	// /metrics is served on the otelx metrics port, not on this router.
 	skipPaths := []string{"/health"}
+	router.Use(hideQuery)
 	router.Use(otelgin.Middleware(version.Service, otelgin.WithFilter(func(r *http.Request) bool {
 		return !slices.Contains(skipPaths, r.URL.Path)
 	})))
+	router.Use(restoreQuery)
 	router.Use(middleware.CompletionLogging(logger, skipPaths))
 	// Recovery must be inside every completion wrapper. Do not use Gin's default
 	// recovery, which prints raw panic values and request headers to stderr.

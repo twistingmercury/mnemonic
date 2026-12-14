@@ -323,13 +323,13 @@ otelx v2 no longer has endpoint or insecure settings in its own config. Each ser
 
 [Table of Contents](#table-of-contents)
 
-Mnemonic uses the `github.com/twistingmercury/otelx/v2` package (v2.0.0) to simplify OpenTelemetry integration. This library provides:
+Mnemonic uses the `github.com/twistingmercury/otelx/src/v2` package (v2.0.1) to simplify OpenTelemetry integration. This library provides:
 
 - **Unified initialization**: Single `Initialize()` call for logging, metrics, and tracing
 - **Zerolog-based structured logging**: JSON lines with trace correlation helpers (trace_id, span_id in log entries)
 - **Prometheus metrics exporter**: Its own registry and HTTP server on a configurable address and path, including Go runtime and process metrics
 - **Trace provider**: OTLP gRPC by default, or a supplied exporter (Mnemonic supplies one, see above); sets the W3C Trace Context and Baggage propagator globally
-- **Gin middleware** (`github.com/twistingmercury/otelx/middleware/gin/v2`): Request logging with trace correlation, used by the mcp service and the enricher service
+- **Gin middleware** (`github.com/twistingmercury/otelx/src/middleware/gin/v2`): Request logging with trace correlation, used by the mcp service and the enricher service
 
 The otelx package handles the complexity of OpenTelemetry SDK setup, allowing Mnemonic to focus on emitting telemetry rather than configuring exporters. For detailed implementation patterns using otelx, see [Observability Implementation Design](observability-implementation.md).
 

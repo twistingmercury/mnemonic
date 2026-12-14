@@ -7,7 +7,7 @@ import (
 
 	"github.com/twistingmercury/mnemonic/internal/api/config"
 	"github.com/twistingmercury/mnemonic/internal/api/version"
-	"github.com/twistingmercury/otelx/v2"
+	otelx "github.com/twistingmercury/otelx/src/v2"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )

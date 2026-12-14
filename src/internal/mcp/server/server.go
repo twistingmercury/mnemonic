@@ -32,8 +32,8 @@ import (
 	searchsvc "github.com/twistingmercury/mnemonic/internal/mcp/service/search"
 	"github.com/twistingmercury/mnemonic/internal/mcp/telemetry"
 	"github.com/twistingmercury/mnemonic/internal/mcp/version"
-	otelxgin "github.com/twistingmercury/otelx/middleware/gin/v2"
-	"github.com/twistingmercury/otelx/v2"
+	otelxgin "github.com/twistingmercury/otelx/src/middleware/gin/v2"
+	otelx "github.com/twistingmercury/otelx/src/v2"
 )
 
 // ListenAndServe starts the mnemonic server. It initializes telemetry,
@@ -234,9 +234,11 @@ func setupRouter(tel *otelx.Telemetry) *gin.Engine {
 	// /health is polled by probes; keep it out of traces, metrics and logs.
 	// /metrics is served on the otelx metrics port, not on this router.
 	skipPaths := []string{"/health"}
+	router.Use(hideQuery)
 	router.Use(otelgin.Middleware(version.Service, otelgin.WithFilter(func(r *http.Request) bool {
 		return !slices.Contains(skipPaths, r.URL.Path)
 	})))
+	router.Use(restoreQuery)
 	router.Use(otelxgin.LoggingMiddleware(tel,
 		otelxgin.WithSkipPaths(skipPaths...),
 		otelxgin.WithRequestHeaders("X-Request-ID", "X-Correlation-ID"),

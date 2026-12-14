@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -210,4 +211,25 @@ func TestToolCallTraceFromMeta(t *testing.T) {
 	}
 	assert.Equal(t, "tools/call", attrs["mcp.method.name"])
 	assert.Equal(t, protocolVersion, attrs["mcp.protocol.version"])
+}
+
+// TestServerSpanOmitsQuery verifies that the query string, which can carry
+// search text, reaches the handler and stays out of the server span. It swaps
+// the global tracer provider, so it must not run in parallel.
+func TestServerSpanOmitsQuery(t *testing.T) {
+	recorder := recordSpans(t)
+	var received string
+	echo := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		received = r.URL.Query().Get("q")
+	})
+	srv := NewMCPHTTPServer(config.MCPConfig{}, "localhost", echo)
+
+	req := httptest.NewRequest(http.MethodGet, "/mcp?q=private-query-secret", nil)
+	srv.Handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	assert.Equal(t, "private-query-secret", received)
+	spans := recorder.Ended()
+	require.Len(t, spans, 1)
+	attributes := fmt.Sprint(spans[0].Attributes())
+	assert.NotContains(t, attributes, "private-query-secret")
 }

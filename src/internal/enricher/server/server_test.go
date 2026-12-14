@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,7 +11,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/twistingmercury/otelx/v2"
+	otelx "github.com/twistingmercury/otelx/src/v2"
 	"go.opentelemetry.io/otel"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -59,4 +60,27 @@ func TestRouterTracesAndMeasuresRoutesButNotHealth(t *testing.T) {
 		}
 	}
 	assert.Equal(t, uint64(1), requests, "only /version is measured, through the global meter provider")
+}
+
+// TestRouterKeepsQueryOutOfSpans swaps the global tracer provider, so it must
+// not run in parallel.
+func TestRouterKeepsQueryOutOfSpans(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+
+	gin.SetMode(gin.TestMode)
+	router := setupRouter(&otelx.Telemetry{Logger: zerolog.Nop()})
+	var received string
+	router.GET("/echo", func(c *gin.Context) { received = c.Query("q") })
+
+	req := httptest.NewRequest(http.MethodGet, "/echo?q=private-query-secret", nil)
+	router.ServeHTTP(httptest.NewRecorder(), req)
+
+	assert.Equal(t, "private-query-secret", received)
+	spans := recorder.Ended()
+	require.Len(t, spans, 1)
+	attributes := fmt.Sprint(spans[0].Attributes())
+	assert.NotContains(t, attributes, "private-query-secret")
 }
