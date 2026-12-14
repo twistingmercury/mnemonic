@@ -1,7 +1,7 @@
 ---
-version: 3
-date: 2026-10-22
-notes: "SyncPattern described as two write transactions; RELATED_TO written with MERGE as one canonical edge per pair (lower id to higher); concept matching by name in the RELATED_TO and related-pattern queries; api search options, job repository errors and HNSW tuning example corrected; broken System Architecture anchor fixed."
+version: 4
+date: 2026-12-14
+notes: "Migration file paths in the SQL and Cypher comments now point at db/postgres/ and db/neo4j/."
 ---
 
 # Data Storage Implementation
@@ -328,7 +328,7 @@ PostgreSQL migration files use a 6-digit zero-padded prefix (e.g., `000001`) to 
 
 Neo4j migrations are numbered `.cypher` files copied into the image and applied via `cypher-shell` by the image's wrapper entrypoint at every container start, so each file is idempotent (see [Manual Constraint Creation](#startup-constraint-validation)).
 
-The SQL below is copied from `db/` (`develop`). The header comments still name the files' old `src/migrations/...` location; the files live in `db/postgres/`.
+The SQL below is copied from `db/` (`develop`).
 
 > **Agent and skill tables:** Migrations 000002 (`agents`), 000004 (`pattern_agent_associations`), 000007 (`skills`) and 000008 (`skill_files`) create tables that no service uses yet. They are described in the [JSONB Document Model](#jsonb-document-model) section and are not repeated below; see the files in `db/postgres/` for the DDL.
 
@@ -337,7 +337,7 @@ The SQL below is copied from `db/` (`develop`). The header comments still name t
 **Purpose:** Enable required PostgreSQL extensions.
 
 ```sql
--- src/migrations/postgres/000001_extensions.up.sql
+-- db/postgres/000001_extensions.up.sql
 -- Enables required PostgreSQL extensions.
 -- Part of Mnemonic MVP
 --
@@ -357,7 +357,7 @@ create extension if not exists vector;
 **Purpose:** Create the patterns table. Its `embedding` column and 10KB content CHECK are dropped again by [000009](#migration-000009-pattern-chunks-table), and the 1536-dimension comment is historical.
 
 ```sql
--- src/migrations/postgres/000003_create_patterns.up.sql
+-- db/postgres/000003_create_patterns.up.sql
 -- Creates the patterns table with PGVector embedding support.
 -- Part of Mnemonic MVP
 --
@@ -419,7 +419,7 @@ comment on column patterns.enrichment_status is 'Processing state: pending, enri
 **Purpose:** Create the enrichment jobs queue table for background pattern processing.
 
 ```sql
--- src/migrations/postgres/000005_create_enrichment_jobs.up.sql
+-- db/postgres/000005_create_enrichment_jobs.up.sql
 -- Creates the enrichment jobs queue table for background pattern processing.
 -- Part of Mnemonic MVP
 --
@@ -499,7 +499,7 @@ comment on column enrichment_jobs.scheduled_for is 'When the job should be proce
 **Purpose:** Create performance-optimized indexes for common query patterns.
 
 ```sql
--- src/migrations/postgres/000006_create_performance_indexes.up.sql
+-- db/postgres/000006_create_performance_indexes.up.sql
 -- Creates performance-optimized indexes for common query patterns.
 -- Part of Mnemonic MVP
 --
@@ -568,7 +568,7 @@ comment on index idx_enrichment_jobs_pending is
 > **Architecture Reference:** [Data Architecture - Pattern Chunks](architecture/dbs/08-data-architecture.md#tables) | [Pattern Enrichment - Generate Embeddings](pattern-processing.md#step-2-generate-embeddings)
 
 ```sql
--- src/migrations/postgres/000009_pattern_schema_chunks.up.sql
+-- db/postgres/000009_pattern_schema_chunks.up.sql
 -- Adds structured metadata columns to patterns, introduces chunk-based
 -- semantic search via pattern_chunks, and updates enrichment_jobs to
 -- support chunk-level enrichment jobs.
@@ -682,7 +682,7 @@ Key changes in this migration:
 > **Architecture Reference:** [Data Architecture - Embedding Dimensions](architecture/dbs/08-data-architecture.md#embedding-dimensions) | [Pattern Enrichment - OpenAI Embeddings](pattern-processing.md#openai-api-embeddings)
 
 ```sql
--- src/migrations/postgres/000010_update_embedding_dimensions.up.sql
+-- db/postgres/000010_update_embedding_dimensions.up.sql
 -- Updates pattern_chunks.embedding from vector(1536) to vector(2000)
 -- to support text-embedding-3-large with Matryoshka truncation at 2000 dimensions.
 -- 2000 is the maximum supported by pgvector's HNSW and IVFFlat index types.
@@ -838,7 +838,7 @@ Create these constraints during initial Neo4j setup.
 These constraints are compatible with all Neo4j editions and are created by `001_create_constraints.cypher` (copied from `db/`):
 
 ```cypher
-// src/migrations/neo4j/001_create_constraints.cypher
+// db/neo4j/001_create_constraints.cypher
 // Creates uniqueness constraints for Neo4j node labels.
 // Part of Mnemonic MVP
 //
@@ -862,7 +862,7 @@ These constraints are compatible with all Neo4j editions and are created by `001
 //   pattern_id_unique, agent_name_unique, concept_name_unique
 //
 // Manual application:
-//   cypher-shell -u neo4j -p <password> -f src/migrations/neo4j/001_create_constraints.cypher
+//   cypher-shell -u neo4j -p <password> -f db/neo4j/001_create_constraints.cypher
 
 // =============================================================================
 // UNIQUENESS CONSTRAINTS
@@ -907,7 +907,7 @@ The file's header comment about validating constraints at startup describes a pl
 These constraints require Neo4j Enterprise Edition and are created by `002_create_existence_constraints.cypher`. The Community Edition image skips this migration (see [dbs ADR-004](architecture/dbs/02-architectural-decisions.md)). The enricher rejects a nil pattern ID or an empty pattern name before writing, regardless of whether these constraints are present.
 
 ```cypher
-// src/migrations/neo4j/002_create_existence_constraints.cypher
+// db/neo4j/002_create_existence_constraints.cypher
 // Creates existence constraints for Neo4j.
 // Part of Mnemonic MVP
 //
@@ -924,7 +924,7 @@ These constraints require Neo4j Enterprise Edition and are created by `002_creat
 // All statements use IF NOT EXISTS for idempotent execution.
 //
 // Manual application:
-//   cypher-shell -u neo4j -p <password> -f src/migrations/neo4j/002_create_existence_constraints.cypher
+//   cypher-shell -u neo4j -p <password> -f db/neo4j/002_create_existence_constraints.cypher
 
 // =============================================================================
 // EXISTENCE CONSTRAINTS (Enterprise Edition only)
@@ -986,7 +986,7 @@ cypher-shell -u neo4j -p <password> -f db/neo4j/003_create_indexes.cypher
 ### Index Configuration
 
 ```cypher
-// src/migrations/neo4j/003_create_indexes.cypher
+// db/neo4j/003_create_indexes.cypher
 // Creates indexes for common Neo4j query patterns.
 // Part of Mnemonic MVP
 //
@@ -1002,7 +1002,7 @@ cypher-shell -u neo4j -p <password> -f db/neo4j/003_create_indexes.cypher
 // All indexes use IF NOT EXISTS for idempotent execution.
 //
 // Manual application:
-//   cypher-shell -u neo4j -p <password> -f src/migrations/neo4j/003_create_indexes.cypher
+//   cypher-shell -u neo4j -p <password> -f db/neo4j/003_create_indexes.cypher
 
 // =============================================================================
 // PROPERTY INDEXES
