@@ -11,9 +11,9 @@
 //   - POST or GET /control/fail?match=X&n=N makes the next N embedding
 //     requests whose input contains X fail with 500. GET
 //     /control/fail?match=X, without n, returns how many remain.
-//   - POST /control/delay?match=X&ms=N makes every embedding or chat request
-//     whose input contains X wait N milliseconds before answering normally,
-//     until reset.
+//   - POST /control/delay?match=X&ms=N makes every embedding request whose
+//     input contains X wait N milliseconds before answering normally, until
+//     reset.
 //   - POST /control/reset clears every injected failure and delay.
 //
 // Every /v1/* route requires an Authorization header, like the real API.
@@ -201,12 +201,6 @@ func (s *stub) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid request body"}`, http.StatusBadRequest)
 		return
 	}
-	for _, m := range req.Messages {
-		if !s.wait(r.Context(), m.Content) {
-			return
-		}
-	}
-
 	concepts := []string{}
 	for _, m := range req.Messages {
 		for line := range strings.SplitSeq(m.Content, "\n") {
