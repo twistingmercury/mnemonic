@@ -78,7 +78,7 @@ To add the mcp server to Claude Code: `claude mcp add --transport http --scope u
 
 ### Quick Start
 
-Requires Go 1.27.3+, Docker 27+, and Docker Compose 2.32+.
+Requires Go 1.27.5+, Docker 27+, and Docker Compose 2.32+.
 
 ```bash
 git clone https://github.com/twistingmercury/mnemonic.git

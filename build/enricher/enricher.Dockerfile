@@ -2,7 +2,7 @@
 # Stage 1: Run linters, formatters, security scanners, 
 # unit tests, then build binary
 #------------------------------------------------------------
-FROM ghcr.io/twistingmercury/golang-tooling:go1.27.3 AS build
+FROM ghcr.io/twistingmercury/golang-tooling:go1.27.5 AS build
 
 ENV GOARCH=amd64 \
     GOOS=linux
