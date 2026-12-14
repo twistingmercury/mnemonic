@@ -1,7 +1,7 @@
 ---
-version: 3
-date: 2026-10-22
-notes: "Graph sync described as two write transactions with low-to-high RELATED_TO edges; worker path, stale code excerpt, dimension-check claim and egress note corrected."
+version: 4
+date: 2026-12-14
+notes: "Step 5 removes the graph node of a pattern deleted during enrichment."
 ---
 
 # Pattern Enrichment
@@ -367,6 +367,8 @@ SET enrichment_status = 'enriched',
     enrichment_error = NULL
 WHERE id = $patternId;
 ```
+
+If that update finds no row, the pattern was deleted while it was being enriched, and the graph sync may have written its node back. The enricher then deletes the node, and its concepts that no other pattern mentions, and returns the update error without marking the job completed. No lock is needed: the API deletes the row before the graph node, so whichever side runs last cleans up.
 
 On a chunk failure (embedding or storing it), the chunk and the pattern are both set `failed` with the error message, and the job is marked failed for retry (see [Job Lifecycle](#job-lifecycle)). A failure in extraction or graph sync marks only the job failed; the pattern stays `pending` with all chunks enriched until a retry succeeds.
 

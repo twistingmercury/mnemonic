@@ -183,8 +183,8 @@ func (s *enrichmentService) processChunkJob(ctx context.Context, job *enrichment
 		if pipeErr := s.runGraphPipeline(ctx, job, pattern); pipeErr != nil {
 			return pipeErr
 		}
-		if updateErr := s.patternRepo.UpdateEnrichmentStatus(ctx, chunk.PatternID, "enriched", nil); updateErr != nil {
-			return fmt.Errorf("update enrichment status: %w", updateErr)
+		if err := s.markPatternEnriched(ctx, chunk.PatternID); err != nil {
+			return err
 		}
 	}
 
@@ -237,14 +237,39 @@ func (s *enrichmentService) processPatternJob(ctx context.Context, job *enrichme
 	}
 
 	// Unrecoverable if either of these fails.
-	if err := s.patternRepo.UpdateEnrichmentStatus(ctx, *job.PatternID, "enriched", nil); err != nil {
-		return fmt.Errorf("update enrichment status: %w", err)
+	if err := s.markPatternEnriched(ctx, *job.PatternID); err != nil {
+		return err
 	}
+
 	if err := s.jobRepo.MarkCompleted(ctx, job.ID); err != nil {
 		return fmt.Errorf("mark job completed: %w", err)
 	}
 
 	return nil
+}
+
+// markPatternEnriched marks a pattern enriched once its graph sync succeeded.
+//
+// A missing pattern was deleted while it was being enriched, and the sync may
+// have written its node back after the API removed it. The API deletes the row
+// before the node, so removing the node here needs no lock: whichever side runs
+// last cleans up.
+func (s *enrichmentService) markPatternEnriched(ctx context.Context, patternID uuid.UUID) error {
+	updateErr := s.patternRepo.UpdateEnrichmentStatus(ctx, patternID, "enriched", nil)
+	if updateErr == nil {
+		return nil
+	}
+
+	statusErr := fmt.Errorf("update enrichment status: %w", updateErr)
+	if !errors.Is(updateErr, patternrepo.ErrNotFound) {
+		return statusErr
+	}
+
+	if err := s.graphRepo.DeletePattern(ctx, patternID); err != nil {
+		return fmt.Errorf("%w; remove deleted pattern from graph: %w", statusErr, err)
+	}
+
+	return statusErr
 }
 
 // failChunkJob marks both the chunk and its parent pattern as failed, then
