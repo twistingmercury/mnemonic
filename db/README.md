@@ -64,7 +64,7 @@ BATS tests verify the schema state after all migrations have been applied.
 ```bash
 bash db/tests/postgres-test-runner.sh   # PostgreSQL migrations
 bash db/tests/neo4j-test-runner.sh      # Neo4j migrations and the Neo4j image
-bats db/tests/bats/schema-entrypoint.bats db/tests/bats/build-scripts.bats   # scripts, no Docker stack needed
+bats db/tests/bats/schema-entrypoint.bats db/tests/bats/build-scripts.bats db/tests/bats/build-version.bats   # scripts, no Docker stack needed
 ```
 
 The runners start `db/docker-compose.yaml` on isolated host ports (Postgres `5435`, Neo4j http `7477` and bolt `7690`) so they do not conflict with other running stacks. Container ports are unchanged.

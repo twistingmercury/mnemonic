@@ -57,7 +57,7 @@ type Pattern struct {
 
 // Filter defines filtering options for pattern queries.
 type Filter struct {
-	// Tags filters patterns that have any of these tags.
+	// Tags filters patterns that have all of these tags.
 	Tags []string
 
 	// EnrichmentStatus filters patterns by enrichment status.

@@ -116,8 +116,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Initial release of the Mnemonic black-box integration test project.
 - Docker Compose orchestration for the Mnemonic service stack.
 - Shared Go helpers for REST API and MCP integration tests.
-
-[Unreleased]: https://github.com/twistingmercury/librarian-integration-tests/compare/v0.0.3...HEAD
-[0.0.3]: https://github.com/twistingmercury/librarian-integration-tests/releases/tag/v0.0.3
-[0.0.2]: https://github.com/twistingmercury/librarian-integration-tests/releases/tag/v0.0.2
-[0.0.1]: https://github.com/twistingmercury/librarian-integration-tests/releases/tag/v0.0.1

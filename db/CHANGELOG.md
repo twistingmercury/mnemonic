@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- 2026-10-22: Tags `api/v0.5.0`, `mcp/v0.6.0`, `enricher/v0.5.0` and `db/v1.0.0` give each component its own version; `build/version.sh <component>` reads them. The database build scripts still read the newest tag of any component.
+- 2026-10-22: Tags `api/v0.5.0`, `mcp/v0.6.0`, `enricher/v0.5.0` and `db/v1.0.0` give each component its own version; `build/version.sh <component>` reads them.
 
 ### Fixed
 
