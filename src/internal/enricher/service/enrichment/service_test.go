@@ -87,6 +87,10 @@ func (m *mockGraphRepo) SyncPattern(ctx context.Context, pattern graphrepo.Patte
 	return m.Called(ctx, pattern, concepts, minSimilarity).Error(0)
 }
 
+func (m *mockGraphRepo) DeletePattern(ctx context.Context, patternID uuid.UUID) error {
+	return m.Called(ctx, patternID).Error(0)
+}
+
 // --- Mock: chunkrepo.Repository ---
 
 type mockChunkRepo struct {
@@ -454,6 +458,96 @@ func TestProcessJob_UpdateEnrichmentStatusFails(t *testing.T) {
 	require.NotErrorIs(t, err, enrichment.ErrJobFailed, "an unrecorded failure must not look recorded")
 	assert.Contains(t, err.Error(), "update enrichment status")
 	assertExpectations(t, deps)
+}
+
+// ---------- Pattern deleted during enrichment ----------
+
+// enrichedJobCases are the two job types that mark a pattern enriched. Each
+// setup wires its job up to, but not including, that status update.
+var enrichedJobCases = []struct {
+	name  string
+	job   func() *enrichmentjob.Job
+	setup func(deps *testDeps)
+}{
+	{name: "chunk job", job: testChunkJob, setup: setupChunkJobGraphWritten},
+	{name: "pattern job", job: testJob, setup: setupPatternJobGraphWritten},
+}
+
+func setupChunkJobGraphWritten(deps *testDeps) {
+	setupChunkEnrichedMocks(deps, testChunk(), testEmbedText, chunkrepo.Progress{AllEnriched: true}, nil)
+	setupPatternJobGraphWritten(deps)
+}
+
+func setupPatternJobGraphWritten(deps *testDeps) {
+	deps.patternRepo.On("Get", mock.Anything, testPatternID).Return(testPattern(), nil)
+	setupGraphMocks(deps)
+}
+
+func TestProcessJob_PatternDeletedDuringEnrichment(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range enrichedJobCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			svc, deps := newTestService(t)
+			tc.setup(deps)
+			deps.patternRepo.On("UpdateEnrichmentStatus", mock.Anything, testPatternID, "enriched", (*string)(nil)).
+				Return(patternrepo.ErrNotFound)
+			deps.graphRepo.On("DeletePattern", mock.Anything, testPatternID).Return(nil).Once()
+
+			err := svc.ProcessJob(context.Background(), tc.job())
+
+			require.ErrorIs(t, err, patternrepo.ErrNotFound)
+			assert.ErrorContains(t, err, "update enrichment status")
+			assertExpectations(t, deps)
+			deps.jobRepo.AssertNotCalled(t, "MarkCompleted", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+func TestProcessJob_OtherStatusUpdateErrorKeepsGraphNode(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range enrichedJobCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			svc, deps := newTestService(t)
+			tc.setup(deps)
+			deps.patternRepo.On("UpdateEnrichmentStatus", mock.Anything, testPatternID, "enriched", (*string)(nil)).
+				Return(errDB)
+
+			err := svc.ProcessJob(context.Background(), tc.job())
+
+			require.ErrorIs(t, err, errDB)
+			assertExpectations(t, deps)
+			deps.graphRepo.AssertNotCalled(t, "DeletePattern", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+func TestProcessJob_DeletedPatternCleanupFails(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range enrichedJobCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			errGraph := errors.New("neo4j unavailable")
+			svc, deps := newTestService(t)
+			tc.setup(deps)
+			deps.patternRepo.On("UpdateEnrichmentStatus", mock.Anything, testPatternID, "enriched", (*string)(nil)).
+				Return(patternrepo.ErrNotFound)
+			deps.graphRepo.On("DeletePattern", mock.Anything, testPatternID).Return(errGraph).Once()
+
+			err := svc.ProcessJob(context.Background(), tc.job())
+
+			require.ErrorIs(t, err, patternrepo.ErrNotFound)
+			require.ErrorIs(t, err, errGraph)
+			assertExpectations(t, deps)
+		})
+	}
 }
 
 // ---------- failJob ----------

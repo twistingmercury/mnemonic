@@ -32,41 +32,93 @@ func TestSyncPattern_RejectsInvalidPattern(t *testing.T) {
 	assert.ErrorContains(t, err, "pattern name must not be empty")
 }
 
-// TestSyncPattern_Instruments verifies that a failed sync produces an errored
-// client span and is counted in the database metrics.
-func TestSyncPattern_Instruments(t *testing.T) {
+func TestDeletePattern_RejectsNilID(t *testing.T) {
+	repo := graph.NewRepository(nil, "neo4j", nil)
+
+	err := repo.DeletePattern(context.Background(), uuid.Nil)
+
+	assert.ErrorContains(t, err, "pattern ID must not be nil UUID")
+}
+
+func syncOnePattern(ctx context.Context, repo graph.Repository) error {
+	pattern := graph.Pattern{ID: uuid.New(), Name: "p"}
+	concepts := []graph.Concept{{Name: "go", Type: "technology"}}
+	return repo.SyncPattern(ctx, pattern, concepts, 0.3)
+}
+
+func deleteOnePattern(ctx context.Context, repo graph.Repository) error {
+	patternID := uuid.New()
+	return repo.DeletePattern(ctx, patternID)
+}
+
+// TestRepository_Instruments verifies that a failed operation produces an
+// errored client span and is counted in the database metrics.
+//
+// The operations share one test because the package tracer binds to the first
+// global tracer provider and ignores later ones.
+func TestRepository_Instruments(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	prev := otel.GetTracerProvider()
-	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	otel.SetTracerProvider(provider)
 	t.Cleanup(func() { otel.SetTracerProvider(prev) })
 
-	reader := sdkmetric.NewManualReader()
-	dbMetrics, err := metrics.NewDatabase(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
-	require.NoError(t, err)
-
 	// Nothing listens on port 1, so the transaction fails fast without retries.
-	driver, err := neo4j.NewDriverWithContext("bolt://127.0.0.1:1", neo4j.NoAuth(), func(c *neo4jcfg.Config) {
-		c.MaxTransactionRetryTime = 0
-	})
+	driver, err := neo4j.NewDriverWithContext("bolt://127.0.0.1:1", neo4j.NoAuth(), disableRetries)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = driver.Close(context.Background()) })
-	repo := graph.NewRepository(driver, "neo4j", dbMetrics)
 
-	err = repo.SyncPattern(context.Background(), graph.Pattern{ID: uuid.New(), Name: "p"},
-		[]graph.Concept{{Name: "go", Type: "technology"}}, 0.3)
-	require.Error(t, err)
+	cases := []struct {
+		spanName string
+		run      func(ctx context.Context, repo graph.Repository) error
+	}{
+		{spanName: "neo4j SyncPattern", run: syncOnePattern},
+		{spanName: "neo4j DeletePattern", run: deleteOnePattern},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.spanName, func(t *testing.T) {
+			reader := sdkmetric.NewManualReader()
+			meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+			meter := meterProvider.Meter("test")
+			dbMetrics, err := metrics.NewDatabase(meter)
+			require.NoError(t, err)
+			repo := graph.NewRepository(driver, "neo4j", dbMetrics)
+
+			err = tc.run(context.Background(), repo)
+			require.Error(t, err)
+
+			assertErroredSpan(t, recorder, tc.spanName)
+			assertFailureMetrics(t, reader)
+		})
+	}
+}
+
+func disableRetries(c *neo4jcfg.Config) {
+	c.MaxTransactionRetryTime = 0
+}
+
+func assertErroredSpan(t *testing.T, recorder *tracetest.SpanRecorder, name string) {
+	t.Helper()
 
 	var span sdktrace.ReadOnlySpan
 	for _, s := range recorder.Ended() {
-		if s.Name() == "neo4j SyncPattern" {
+		if s.Name() == name {
 			span = s
 		}
 	}
-	require.NotNil(t, span, "expected a neo4j SyncPattern span")
-	assert.Equal(t, codes.Error, span.Status().Code)
+	require.NotNil(t, span, "expected a %s span", name)
+	status := span.Status()
+	assert.Equal(t, codes.Error, status.Code)
+}
+
+func assertFailureMetrics(t *testing.T, reader *sdkmetric.ManualReader) {
+	t.Helper()
 
 	var data metricdata.ResourceMetrics
-	require.NoError(t, reader.Collect(context.Background(), &data))
+	err := reader.Collect(context.Background(), &data)
+	require.NoError(t, err)
+
 	names := map[string]bool{}
 	for _, sm := range data.ScopeMetrics {
 		for _, m := range sm.Metrics {
