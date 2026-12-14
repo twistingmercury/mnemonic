@@ -32,8 +32,8 @@ import (
 	openaisvc "github.com/twistingmercury/mnemonic/internal/enricher/service/openai"
 	"github.com/twistingmercury/mnemonic/internal/enricher/telemetry"
 	"github.com/twistingmercury/mnemonic/internal/enricher/version"
-	otelxgin "github.com/twistingmercury/otelx/middleware/gin/v2"
-	"github.com/twistingmercury/otelx/v2"
+	otelxgin "github.com/twistingmercury/otelx/src/middleware/gin/v2"
+	otelx "github.com/twistingmercury/otelx/src/v2"
 )
 
 // ListenAndServe starts the mnemonic server. It initializes telemetry,
@@ -259,11 +259,13 @@ func setupRouter(tel *otelx.Telemetry) *gin.Engine {
 	})
 
 	// Tracing and semconv HTTP metrics, through the global providers.
+	router.Use(hideQuery)
 	router.Use(otelgin.Middleware(version.Service,
 		otelgin.WithFilter(func(req *http.Request) bool {
 			return !slices.Contains(skipPaths, req.URL.Path)
 		}),
 	))
+	router.Use(restoreQuery)
 
 	// otelx logging middleware with trace correlation
 	router.Use(otelxgin.LoggingMiddleware(tel,

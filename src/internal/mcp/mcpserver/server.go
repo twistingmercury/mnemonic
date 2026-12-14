@@ -78,8 +78,10 @@ func NewMCPHTTPHandler(server *mcp.Server) *mcp.StreamableHTTPHandler {
 // The caller is responsible for starting and stopping the server
 // (typically via errgroup).
 func NewMCPHTTPServer(mcpCfg config.MCPConfig, host string, mcpHandler http.Handler) *http.Server {
+	protected := http.NewCrossOriginProtection().Handler(mcpHandler)
+	traced := otelhttp.NewHandler(restoreQuery(withMCPHeaders(protected)), "/mcp")
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", otelhttp.NewHandler(withMCPHeaders(http.NewCrossOriginProtection().Handler(mcpHandler)), "/mcp"))
+	mux.Handle("/mcp", hideQuery(traced))
 
 	return &http.Server{
 		Addr:         mcpCfg.Address(host),

@@ -42,7 +42,7 @@ This document provides the Go implementation design for MVP observability in Mne
 - Distributed tracing with W3C Trace Context, across HTTP and RabbitMQ
 - OTLP gRPC trace export (off by default)
 
-**Primary Package:** `github.com/twistingmercury/otelx/v2` (v2.0.0)
+**Primary Package:** `github.com/twistingmercury/otelx/src/v2` (v2.0.1)
 
 > **Note:** The patterns described here apply to all three Mnemonic services. Each service initializes its own telemetry independently and reports its own `service.name` (`mnemonic-api`, `mnemonic-enricher` or `mnemonic-mcp`, the constant `version.Service`).
 
@@ -79,16 +79,16 @@ src/
 
 ### Package Capabilities
 
-| Capability                 | Provided by                                   | Notes                                                                  |
-| -------------------------- | --------------------------------------------- | ---------------------------------------------------------------------- |
-| Unified initialization     | otelx v2 `Initialize()`                       | Logger, meter provider, trace provider                                 |
-| Zerolog logging            | otelx v2                                      | JSON to stdout; `LoggerWithSpan` adds `trace_id`/`span_id`             |
-| Prometheus metrics         | otelx v2                                      | Own registry and HTTP server on `MetricsAddr`, plus Go runtime/process |
-| Trace provider             | otelx v2                                      | Uses the exporter Mnemonic supplies; sets W3C TraceContext + Baggage   |
-| Gin logging middleware     | `otelx/middleware/gin/v2` `LoggingMiddleware` | Used by mcp and enricher; the API has its own                          |
-| Gin tracing and metrics    | `otelgin` (contrib)                           | Registered in `internal/server/server.go`                              |
-| net/http tracing           | `otelhttp` (contrib)                          | `/mcp` handler and the OpenAI HTTP client transport                    |
-| Database instrumentation   | `otelpgx` (Postgres), Mnemonic (Neo4j)        | See [Database Instrumentation](#database-instrumentation)              |
+| Capability               | Provided by                                       | Notes                                                                  |
+| ------------------------ | ------------------------------------------------- | ---------------------------------------------------------------------- |
+| Unified initialization   | otelx v2 `Initialize()`                           | Logger, meter provider, trace provider                                 |
+| Zerolog logging          | otelx v2                                          | JSON to stdout; `LoggerWithSpan` adds `trace_id`/`span_id`             |
+| Prometheus metrics       | otelx v2                                          | Own registry and HTTP server on `MetricsAddr`, plus Go runtime/process |
+| Trace provider           | otelx v2                                          | Uses the exporter Mnemonic supplies; sets W3C TraceContext + Baggage   |
+| Gin logging middleware   | `otelx/src/middleware/gin/v2` `LoggingMiddleware` | Used by mcp and enricher; the API has its own                          |
+| Gin tracing and metrics  | `otelgin` (contrib)                               | Registered in `internal/server/server.go`                              |
+| net/http tracing         | `otelhttp` (contrib)                              | `/mcp` handler and the OpenAI HTTP client transport                    |
+| Database instrumentation | `otelpgx` (Postgres), Mnemonic (Neo4j)            | See [Database Instrumentation](#database-instrumentation)              |
 
 ### Required Dependencies
 
@@ -96,14 +96,14 @@ From `src/go.mod`, the one module all three services share:
 
 ```go
 require (
-    github.com/twistingmercury/otelx/v2 v2.0.0
-    github.com/twistingmercury/otelx/middleware/gin/v2 v2.0.0 // mcp, enricher
-    github.com/twistingmercury/heartbeat/v2 v2.0.0
-    github.com/exaring/otelpgx v0.13.0
-    go.opentelemetry.io/otel v1.47.0
-    go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.47.0
-    go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin v0.72.0
-    go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0
+    github.com/twistingmercury/otelx/src/v2 v2.0.1
+    github.com/twistingmercury/otelx/src/middleware/gin/v2 v2.0.0 // mcp, enricher
+    github.com/twistingmercury/heartbeat/v2 v2.0.2
+    github.com/exaring/otelpgx v0.14.0
+    go.opentelemetry.io/otel v1.48.0
+    go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.48.0
+    go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin v0.73.0
+    go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
 )
 ```
 
@@ -194,10 +194,14 @@ Each service's `setupRouter` (`internal/server/server.go`) registers `otelgin.Mi
 // /health is polled by probes; keep it out of traces, metrics and logs.
 // /metrics is served on the otelx metrics port, not on this router.
 skipPaths := []string{"/health"}
+router.Use(hideQuery)
 router.Use(otelgin.Middleware(version.Service, otelgin.WithFilter(func(r *http.Request) bool {
     return !slices.Contains(skipPaths, r.URL.Path)
 })))
+router.Use(restoreQuery)
 ```
+
+Server spans never carry the query string, because it can hold users' search text. `otelgin` and `otelhttp` record it as `url.query` (redacting only a few signature parameters) and have no option to leave it out, so `hideQuery` takes it off the request before the span starts and `restoreQuery` puts it back for the handlers (`query.go` beside each `setupRouter`, and in `internal/mcpserver` for `/mcp`).
 
 The same middleware records the standard HTTP server metrics (see [HTTP Request Metrics](#http-request-metrics)). The MCP endpoint is a separate `net/http` server on `mcp.port`; its only route is `/mcp`, wrapped in `otelhttp.NewHandler(...)` (plus the MCP header and cross-origin handlers), which continues any incoming W3C trace context.
 
@@ -312,7 +316,7 @@ There is no Mnemonic HTTP metrics middleware. The `otelgin` middleware registere
 The MCP endpoint is not served by Gin, so it is not covered by the otelgin metrics above. It has:
 
 - **Tool metrics** (`internal/metrics/tools.go`): `mnemonic.mcp.tool_calls` (counter, unit `{call}`) and `mnemonic.mcp.tool_duration` (histogram, ms, buckets `5 ... 5000`), both with `tool` (`search_patterns`, `find_related_patterns`, `get_pattern`) and `outcome` (`ok`, `invalid_input`, `not_found`, `unavailable`). Every argument-validation failure, including the SDK's schema rejections (`validating "arguments": ...`), counts as `invalid_input`. Recorded by the tool telemetry middleware shown in [Creating Child Spans in Handlers](#creating-child-spans-in-handlers).
-- **otelhttp metrics**: the `otelhttp` handler on `/mcp` records the standard `http.server.*` instruments through the global meter provider.
+- **otelhttp metrics**: the `otelhttp` handler on `/mcp` records `http.server.request.duration` through the global meter provider. The body-size instruments are opt-in since otelhttp 0.73.0 (`OTEL_GO_X_HTTP_METRICS_OPTIN`), and Mnemonic does not set it.
 
 The MCP server runs in stateless Streamable HTTP mode, so there are no session metrics.
 
@@ -436,9 +440,11 @@ func setupRouter(tel *otelx.Telemetry) *gin.Engine {
     })
 
     skipPaths := []string{"/health"}
+    router.Use(hideQuery)
     router.Use(otelgin.Middleware(version.Service, otelgin.WithFilter(func(r *http.Request) bool {
         return !slices.Contains(skipPaths, r.URL.Path)
     })))
+    router.Use(restoreQuery)
     router.Use(otelxgin.LoggingMiddleware(tel,
         otelxgin.WithSkipPaths(skipPaths...),
         otelxgin.WithRequestHeaders("X-Request-ID", "X-Correlation-ID"),
@@ -447,7 +453,7 @@ func setupRouter(tel *otelx.Telemetry) *gin.Engine {
 }
 ```
 
-`otelxgin` is `github.com/twistingmercury/otelx/middleware/gin/v2`. It logs `request completed` at `info`, `warn` for 4xx and `error` for 5xx, with `method`, `path`, `status`, `latency_ms`, `client_ip`, `bytes`, `request_id`, `correlation_id` and Gin errors.
+`otelxgin` is `github.com/twistingmercury/otelx/src/middleware/gin/v2`. It logs `request completed` at `info`, `warn` for 4xx and `error` for 5xx, with `method`, `path`, `status`, `latency_ms`, `client_ip`, `bytes`, `request_id`, `correlation_id` and Gin errors.
 
 **The API is different.** It does not use the otelx logging middleware. Its router, in order:
 
