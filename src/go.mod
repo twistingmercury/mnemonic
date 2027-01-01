@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/exaring/otelpgx v0.14.0
-	github.com/gin-gonic/gin v1.12.0
+	github.com/gin-gonic/gin v1.13.0
 	github.com/google/jsonschema-go v0.4.4
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
